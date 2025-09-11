@@ -13,17 +13,16 @@
 #let huge = 20.74pt
 #let Huge = 24.88pt
 
-#let textwidth = 390pt
+#let page_box = 1.75em
 
 #let copyright = box(
   baseline: 30%, 
   align(center + horizon)[#text(size: Huge, sym.copyright)],
 )
 
-// TeX points in Typst: 1pt ≈ 1/72.27 in, so the LaTeX pt values map 1:1.
-
-#let letter_w = 8.5in
-#let letter_h = 11in
+#let in-appendix = state("in-appendix", false)
+#let begin-appendix() = { in-appendix.update(true) }
+#let end-appendix()   = { in-appendix.update(false) }
 
 // Title page function
 #let title-page(
@@ -158,7 +157,7 @@
   
   show heading.where(level: 1): it => text(size: Huge, it.body)
 
-  heading(name)
+  heading(par(justify: true, first-line-indent: (amount: 1.5em, all: false), leading: 0.65em, name))
 
   v(1em)
   
@@ -185,31 +184,72 @@
   
   show heading.where(level: 1): it => text(size: Huge, it.body)
 
-  heading("Table of Contents")
+  set par(justify: true, first-line-indent: (amount: 1.5em, all: false), leading: 0.65em)
+  heading(level: 1, "Table of Contents")
   
   v(3.0em)
 
-  set outline(indent: 1em)
+  show link: set text(black)
+  
+  show outline.entry: it => {
+    let indent = box(width: 1em * (it.level - 1))
+    
+    let leaders = box(width: 1fr, repeat([.], gap: 0.525em, justify: false))
 
-  set outline.entry(
-    fill: line(
-      stroke: (dash: "loosely-dotted"),
-      length: 100%
+    let title = [#it.prefix() #h(0.75em) #it.body()]
+
+    let page = box(width: page_box, align(right, link(it.element.location(), it.page())))
+    
+    table(
+      columns: (auto, auto, 1fr, page_box),
+      align: (left, left, right, right),
+      column-gutter: 0pt,
+      stroke: none,
+      inset: 0pt,
+      indent,
+      title,
+      leaders,
+      page
     )
-  )
-
-  show outline.entry: it => it.indented(it.prefix(), it.inner())
+  }
 
   show outline.entry.where(level: 1): it => {
     set text(weight: "bold")
-    
-    block(above: 0.6em)
-    it.indented(none, 
-      if not it.page().text.contains(regex("\D")) and it.prefix() != none and not it.prefix().text.contains(regex("\D")) {
-        [Chapter #it.prefix(): #it.inner()]
-      } else {
-        it.inner()
+
+    let indent = box(width: 1em * (it.level - 1))
+
+    let leaders = box(width: 1fr, repeat([.], gap: 0.5em, justify: false))
+
+    let title = it.body()
+
+    let page = box(width: page_box, align(right, link(it.element.location(), it.page())))
+
+    let spacing = 0.6em
+
+    if it.prefix() != none {
+      if not it.page().text.contains(regex("\D")) and not it.prefix().text.contains(regex("\D")) {
+        // Chapter formatting
+        title = [Chapter #it.prefix(): #it.body()]
+      } else if it.prefix().text.contains(regex("[A-Z]")) {
+        // Appendix formatting
+        indent = box(width: 1em * it.level)
+        title = text(weight: "regular")[Appendix #it.prefix(): #it.body()]
+        spacing = 0em
       }
+    }
+    
+    block(above: spacing)
+    
+    table(
+      columns: (auto, auto, 1fr, page_box),
+      align: (left, left, right, right),
+      column-gutter: 0pt,
+      stroke: none,
+      inset: 0pt,
+      indent,
+      title,
+      leaders,
+      page
     )
   }
 
@@ -224,11 +264,12 @@
 
 // List of
 #let list-of(kind) = {
-  let name
-  if kind == table {
-    name = "Tables"
+  show link: set text(black)
+  
+  let name = if kind == table {
+    "Tables"
   } else if kind == image {
-    name = "Figures"
+    "Figures"
   } else { panic("Only accept table or image for kind") }
   
   set page(numbering: "i", footer: context {
@@ -238,23 +279,64 @@
 
   show heading.where(level: 1): it => text(size: Huge, it.body)
 
+  set par(justify: true, first-line-indent: (amount: 1.5em, all: false), leading: 0.65em)
   heading[List of #name]
 
   v(3.5em)
 
-  set outline(indent: 1em)
+  show outline.entry: it => {
+    let indent = box(width: 1em * (it.level))
+    
+    let leaders = box(width: 1fr, repeat([.], gap: 0.525em, justify: false))
 
-  set outline.entry(
-    fill: line(
-      stroke: (dash: "loosely-dotted"),
-      length: 100%
+    let loc = it.element.location()
+    let chap = counter(heading).at(loc).first()
+    if in-appendix.at(loc) {
+      chap = numbering("A", chap)
+    }
+    let num = counter(figure.where(kind: kind)).at(loc).first()
+    let title = [
+      #name #chap.#num #h(1em) #it.body()
+    ]
+
+    let page = box(width: page_box, align(right, link(it.element.location(), it.page())))
+
+    let spacing =  {
+      let figs = query(figure.where(kind: kind))
+      let idx = figs.position(fig => fig.location() == it.element.location())
+
+      if idx != none and idx > 0 {
+        let curr = counter(heading).at(loc).first()
+        curr = if in-appendix.at(loc) { 
+          numbering("A", curr) 
+        } else { 
+          numbering("1", curr) 
+        }
+
+        let prev = counter(heading).at(figs.at(idx - 1).location()).first()
+        prev = if in-appendix.at(figs.at(idx - 1).location()) {
+          numbering("A", prev)
+        } else {
+          numbering("1", prev)
+        }
+          
+        if curr != prev { block(above: 1em) }
+      }
+    }
+
+    spacing
+    
+    table(
+      columns: (auto, auto, 1fr, page_box),
+      align: (left, left, right, right),
+      column-gutter: 0pt,
+      stroke: none,
+      inset: 0pt,
+      indent,
+      title,
+      leaders,
+      page
     )
-  )
-
-  show outline.entry: it => context {
-    it.indented(it.prefix(), {
-      it.inner()
-    })
   }
   
   outline(
@@ -327,7 +409,7 @@
   
   // Text and paragraph settings
   set text(font: ubc-serif, size: large)
-  set par(justify: true, first-line-indent: (amount: 1.5em, all: true), leading: 0.65em)
+  set par(spacing: 0.65em, justify: true, first-line-indent: (amount: 1.5em, all: true), leading: 0.65em)
   set underline(offset: 0.3em)
   
   // Heading settings
@@ -345,6 +427,8 @@
       text(size:Huge, it.body)
       v(1em)
     })
+
+    counter(figure.where(kind: table)).update(0)
   }
   
   show heading.where(level: 2): it => {
@@ -434,8 +518,7 @@
 
 // Appendix function
 #let appendix(body) = {
-  set heading(numbering: "A.1", supplement: "Appendix")
-  counter(heading).update(0)
+  set heading(numbering: none)
 
   show heading.where(level: 1): it => {
     pagebreak(weak: true)
@@ -448,11 +531,32 @@
   
   pagebreak()
 
-  set align(center + horizon)
-  
-  heading[Appendix]
+  align(center + horizon,
+    heading[Appendix]
+  )
   
   pagebreak()
+
+  begin-appendix()
   
+  set heading(numbering: "A.1", supplement: "Appendix")
+  counter(heading).update(0)
+  
+  show heading.where(level: 1): it => {
+    pagebreak(weak: true)
+    set par(first-line-indent: 0pt)
+    block(spacing: 1.5em, {
+      if it.numbering != none {
+        text(size: huge)[Appendix #counter(heading).display()]
+        linebreak()
+        v(0em)
+      }
+      text(size:Huge, it.body)
+      v(1em)
+    })
+  }
+
   body
+
+  end-appendix()
 }
