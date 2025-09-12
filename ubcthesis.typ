@@ -284,65 +284,53 @@
 
   v(3.5em)
 
-  show outline.entry: it => {
-    let indent = box(width: 1em * (it.level))
-    
-    let leaders = box(width: 1fr, repeat([.], gap: 0.525em, justify: false))
+  context {
+    let figs = query(figure.where(kind: kind))
+    let rows = ()
+    let prev
 
-    let loc = it.element.location()
-    let chap = counter(heading).at(loc).first()
-    if in-appendix.at(loc) {
-      chap = numbering("A", chap)
-    }
-    let num = counter(figure.where(kind: kind)).at(loc).first()
-    let title = [
-      #name #chap.#num #h(1em) #it.body()
-    ]
+    for fig in figs {
+      let num = counter(figure.where(kind: kind)).at(fig.location()).first()
 
-    let page = box(width: page_box, align(right, link(it.element.location(), it.page())))
+      let indent = box(width: 1em)
 
-    let spacing =  {
-      let figs = query(figure.where(kind: kind))
-      let idx = figs.position(fig => fig.location() == it.element.location())
-
-      if idx != none and idx > 0 {
-        let curr = counter(heading).at(loc).first()
-        curr = if in-appendix.at(loc) { 
-          numbering("A", curr) 
-        } else { 
-          numbering("1", curr) 
-        }
-
-        let prev = counter(heading).at(figs.at(idx - 1).location()).first()
-        prev = if in-appendix.at(figs.at(idx - 1).location()) {
-          numbering("A", prev)
-        } else {
-          numbering("1", prev)
-        }
-          
-        if curr != prev { block(above: 1em) }
+      let chap = counter(heading).at(fig.location()).first()
+      chap = if in-appendix.at(fig.location()) {
+        numbering("A", chap)
+      } else {
+        numbering("1", chap)
       }
+      let prefix = [#name #chap.#num]
+
+      let title = fig.caption.body
+
+      let leaders = box(width: 1fr, repeat([.], gap: 0.525em, justify: true))
+
+      let body = [
+        #title #leaders
+      ]
+
+      let page = box(width: page_box, align(right, link(fig.location(), numbering("1", counter(page).at(fig.location()).first()))))
+
+      if prev != none and prev != chap {
+        rows.push(grid.cell(colspan: 4, none))
+      }
+
+      rows.push((indent, prefix, body, page))
+
+      prev = chap
     }
 
-    spacing
-    
-    table(
+    grid(
       columns: (auto, auto, 1fr, page_box),
-      align: (left, left, right, right),
-      column-gutter: 0pt,
+      align: (left, left, left, right + bottom),
+      column-gutter: (0pt, 1em, 0pt),
+      row-gutter: 0.65em,
       stroke: none,
       inset: 0pt,
-      indent,
-      title,
-      leaders,
-      page
+      ..rows.flatten()
     )
   }
-  
-  outline(
-    title: none,
-    target: figure.where(kind: kind)
-  )
 
   pagebreak()
 }
